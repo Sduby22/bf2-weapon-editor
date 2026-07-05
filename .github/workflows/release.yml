@@ -1,0 +1,71 @@
+name: Build & Release EXE
+
+# 推送形如 v1.2.3 的标签时：在 Windows 上打包 EXE 并发布 GitHub Release。
+# 也可手动触发（workflow_dispatch）仅构建、上传为工作流工件（不发布 Release）。
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install project
+        run: uv sync
+
+      - name: Determine version
+        id: ver
+        shell: bash
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=dev-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build weapon-editor EXE
+        run: >
+          uv run --with pyinstaller pyinstaller --noconfirm --clean --onefile --windowed
+          --name "BF2WeaponEditor-${{ steps.ver.outputs.version }}"
+          --exclude-module PySide6.QtWebEngineCore
+          --exclude-module PySide6.QtWebEngineWidgets
+          --exclude-module PySide6.QtWebEngineQuick
+          --exclude-module PySide6.QtQuick
+          --exclude-module PySide6.QtQml
+          --exclude-module PySide6.Qt3DCore
+          packaging/launch_editor.py
+
+      - name: Build material-table EXE
+        run: >
+          uv run --with pyinstaller pyinstaller --noconfirm --clean --onefile --console
+          --name "BF2MaterialTable-${{ steps.ver.outputs.version }}"
+          --exclude-module PySide6
+          packaging/launch_material_table.py
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: bf2-tools-${{ steps.ver.outputs.version }}
+          path: dist/*.exe
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: dist/*.exe

@@ -1,0 +1,18 @@
+# uv / Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+
+# PyInstaller
+*.spec
+
+# editor scratch
+*.bak
+*.tmp
+
+# Claude Code local settings (per-machine)
+.claude/settings.local.json
